@@ -212,6 +212,7 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
 
 function StandingsView({ division, players }: { division: Division; players: Map<string, Player> }) {
   const groups = division.finalStandings?.filter(({ placements }) => placements.length) ?? [];
+  const didNotFinish = division.finalStandings?.flatMap((group) => group.didNotFinish ?? []) ?? [];
   return <section className="view-section">
     <h2 className="view-title">Final standings</h2>
     {groups.map(({ placements }, index) => <table className="standings-table" key={index}>
@@ -224,6 +225,12 @@ function StandingsView({ division, players }: { division: Division; players: Map
           <tr key={playerId}><td>{place}</td><td><PlayerName player={players.get(playerId)} /></td></tr>)}
       </tbody>
     </table>)}
+    {didNotFinish.length > 0 && <table className="standings-table">
+      <caption>Did not finish (DNF)</caption>
+      <thead><tr><th scope="col">Player</th></tr></thead>
+      <tbody>{didNotFinish.map((playerId) =>
+        <tr key={playerId}><td><PlayerName player={players.get(playerId)} /></td></tr>)}</tbody>
+    </table>}
   </section>;
 }
 

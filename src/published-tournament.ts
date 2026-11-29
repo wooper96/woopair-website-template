@@ -34,7 +34,7 @@ export type Division = {
   ageGroups: AgeGroup[];
   playerIds?: string[];
   rounds: Round[];
-  finalStandings?: { placements: Placement[] }[];
+  finalStandings?: { placements: Placement[]; didNotFinish?: string[] }[];
 };
 
 export type EventSummary = {
@@ -108,7 +108,8 @@ function isDivision(value: unknown): value is Division {
       Array.isArray(round.pairings) && round.pairings.every(isPairing)) &&
     (value.finalStandings === undefined || (Array.isArray(value.finalStandings) &&
       value.finalStandings.every((group) => object(group) && Array.isArray(group.placements) &&
-        group.placements.every((placement) => object(placement) && text(placement.playerId) && positiveInteger(placement.place)))));
+        group.placements.every((placement) => object(placement) && text(placement.playerId) && positiveInteger(placement.place)) &&
+        (group.didNotFinish === undefined || (Array.isArray(group.didNotFinish) && group.didNotFinish.every(text))))));
 }
 
 function isEvent(value: unknown): value is Event {
