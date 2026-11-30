@@ -22,6 +22,8 @@ type Round = {
   id: string;
   kind: "ROUND" | "RESULTS";
   roundNumber?: number;
+  label?: string;
+  elimination?: "ROUND" | "QUARTERFINALS" | "SEMIFINALS" | "FINAL";
   pairings: Pairing[];
 };
 
@@ -62,6 +64,7 @@ const statuses = new Set<unknown>(["ACTIVE", "DROPPED", "DISQUALIFIED", "UNKNOWN
 const outcomes = new Set<unknown>([
   "PENDING", "PLAYER1_WIN", "PLAYER2_WIN", "TIE", "BYE", "UNPAIRED_LOSS", "UNKNOWN",
 ]);
+const eliminationStages = new Set<unknown>(["ROUND", "QUARTERFINALS", "SEMIFINALS", "FINAL"]);
 
 function object(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -105,6 +108,7 @@ function isDivision(value: unknown): value is Division {
     Array.isArray(value.rounds) && value.rounds.every((round) => object(round) && text(round.id) &&
       (round.kind === "ROUND" || round.kind === "RESULTS") &&
       (round.roundNumber === undefined || positiveInteger(round.roundNumber)) &&
+      (round.elimination === undefined || (round.kind === "ROUND" && eliminationStages.has(round.elimination) && text(round.label))) &&
       Array.isArray(round.pairings) && round.pairings.every(isPairing)) &&
     (value.finalStandings === undefined || (Array.isArray(value.finalStandings) &&
       value.finalStandings.every((group) => object(group) && Array.isArray(group.placements) &&
