@@ -1,8 +1,12 @@
 import json
 from pathlib import Path
+import re
 import shutil
 import sys
 from uuid import UUID
+
+
+STABLE_VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
 
 def read_json(path):
@@ -74,6 +78,17 @@ def package_site(destination):
         raise ValueError("Website input must not be a symbolic link: league.json")
     rendered = {**config, "deploymentSource": "workflow"}
     (destination / "league.json").write_text(json.dumps(rendered, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    release_path = source / "woopair-release.json"
+    if release_path.exists():
+        release = read_json(release_path)
+        if not isinstance(release, dict) or type(release.get("schemaVersion")) is not int or release["schemaVersion"] != 1:
+            raise ValueError("Invalid WooPair website release schema")
+        version = release.get("version")
+        match = STABLE_VERSION.fullmatch(version) if isinstance(version, str) else None
+        if not match or any(len(part) > 16 or int(part) > 2**53 - 1 for part in match.groups()):
+            raise ValueError("Invalid WooPair website release version")
+        copy_file(release_path, destination / release_path.name)
 
 
 if __name__ == "__main__":
