@@ -8,6 +8,14 @@ import "./site.css";
 const eventId = new URLSearchParams(window.location.search).get("event");
 const phaseLabels = { SETUP: "Roster open", LIVE: "Live", COMPLETED: "Completed" };
 
+function formatUpdatedAt(updatedAt: Date) {
+  const showDate = updatedAt.toDateString() !== new Date().toDateString();
+  return new Intl.DateTimeFormat(undefined, {
+    ...(showDate ? { year: "numeric", month: "short", day: "numeric" } : {}),
+    hour: "numeric", minute: "2-digit", second: "2-digit",
+  }).format(updatedAt);
+}
+
 function formatDate(event: EventSummary) {
   return event.eventDate
     ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(event.eventDate))
@@ -88,6 +96,7 @@ function App() {
   }, [refresh]);
 
   const event = site?.event;
+  const updatedAt = event ? new Date(event.updatedAt) : undefined;
   const leagueName = site?.leagueName ?? "WooPair league";
   useEffect(() => {
     document.title = event ? `${event.displayName} · ${leagueName}` : leagueName;
@@ -110,9 +119,9 @@ function App() {
         </div>
         {!eventId && refreshButton}
       </div>
-      {event && (
+      {updatedAt && (
         <span className="muted small" role="status">
-          Updated {new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(event.updatedAt))}
+          Updated <time dateTime={updatedAt.toISOString()}>{formatUpdatedAt(updatedAt)}</time>
         </span>
       )}
       {failed && <p className="notice" role="status">{site
