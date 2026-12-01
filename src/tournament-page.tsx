@@ -194,7 +194,7 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
           const numbered = hasTable(pairing) && !bye;
           const player1 = players.get(player1Id);
           const player2 = player2Id ? players.get(player2Id) : undefined;
-          return <li key={pairing.id} className="pairing-row" onFocusCapture={() => { focusedPairing.current = pairing.id; }}>
+          return <li key={pairing.id} className={`pairing-row${outcome === "TIE" ? " tied" : ""}`} onFocusCapture={() => { focusedPairing.current = pairing.id; }}>
             <PairingPlayer player={player1} record={player1 && getRecord(player1Id)}
               pinned={preferences.pinnedPlayer === player1Id} winner={outcome === "PLAYER1_WIN" || bye} onPin={onPin} />
             <div className="assignment">
