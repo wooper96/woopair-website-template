@@ -1,4 +1,4 @@
-import { isEvent, isTournamentIndex, matchesRevision, object, text } from "./public-tournament-schema.mjs";
+import { isEvent, isTournamentIndex, matchesPublicationSummary, object, text } from "./public-tournament-schema.mjs";
 
 export type AgeGroup = "JR" | "SR" | "MA";
 export type Phase = "SETUP" | "LIVE" | "COMPLETED";
@@ -83,7 +83,7 @@ export async function loadSite(eventId: string | null, previous: Site | null, si
     const nextById = new Map(index.tournaments.map((entry) => [entry.id, entry]));
     const outdated = previous?.tournaments.some((current) => {
       const next = nextById.get(current.id);
-      return !next || (next.revision === current.revision ? !matchesRevision(current, next) : !canAdvanceRevision(current, next));
+      return !next || (next.revision === current.revision ? !matchesPublicationSummary(current, next) : !canAdvanceRevision(current, next));
     });
     if (outdated) throw new Error("Tournament index is outdated");
     return site;
@@ -95,11 +95,11 @@ export async function loadSite(eventId: string | null, previous: Site | null, si
     if (current) throw new Error("Tournament revision is unavailable");
     return site;
   }
-  if (current && matchesRevision(current, summary)) {
+  if (current && matchesPublicationSummary(current, summary)) {
     return { ...site, event: current };
   }
   const event = await readJson(`./data/tournaments/${summary.id}.json`, signal);
-  if (!isEvent(event) || event.id !== summary.id || !matchesRevision(summary, event) ||
+  if (!isEvent(event) || event.id !== summary.id || !matchesPublicationSummary(summary, event) ||
       (current && !canAdvanceRevision(current, event))) {
     throw new Error("Tournament revision is unavailable");
   }

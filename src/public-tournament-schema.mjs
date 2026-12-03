@@ -69,6 +69,8 @@ export function isTournamentIndex(value) {
     value.tournaments.every(isSummary) && new Set(value.tournaments.map(({ id }) => id)).size === value.tournaments.length;
 }
 
-export function matchesRevision(first, second) {
-  return first.revision === second.revision && first.phase === second.phase && first.revisionNumber === second.revisionNumber;
+export function matchesPublicationSummary(first, second) {
+  return first.id === second.id && first.revision === second.revision && first.phase === second.phase &&
+    first.revisionNumber === second.revisionNumber && first.displayName === second.displayName &&
+    first.updatedAt === second.updatedAt;
 }
