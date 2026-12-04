@@ -126,6 +126,21 @@ function RosterView({ roster, division, preferences, change, onPin }: {
   </section>;
 }
 
+function MatchRecord({ record }: { record: PlayerRecord | undefined }) {
+  if (!record) {
+    return <span className="record">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">Record unavailable</span>
+    </span>;
+  }
+  const { wins, losses, ties } = record;
+  const points = wins * 3 + ties;
+  return <span className="record">
+    <span aria-hidden="true">{wins}–{losses}–{ties} ({points})</span>
+    <span className="sr-only">{wins} wins, {losses} losses, {ties} ties, {points} match points</span>
+  </span>;
+}
+
 function PairingPlayer({ player, record, pinned, winner, onPin }: {
   player: Player | undefined; record: PlayerRecord | undefined; pinned: boolean; winner: boolean;
   onPin: (id: string) => void;
@@ -135,9 +150,7 @@ function PairingPlayer({ player, record, pinned, winner, onPin }: {
       <PlayerName player={player} />
       {player && <PinButton player={player} pinned={pinned} onPin={onPin} />}
     </div>
-    {record ? <span className="record" aria-label={`${record.wins} wins, ${record.losses} losses, ${record.ties} ties, ${record.wins * 3 + record.ties} points`}>
-      {record.wins}–{record.losses}–{record.ties} ({record.wins * 3 + record.ties})
-    </span> : <span className="record" aria-label="Record unavailable">—</span>}
+    <MatchRecord record={record} />
     {winner && <span className="winner-label"><Check size={15} aria-hidden="true" /> Winner</span>}
   </div>;
 }
@@ -211,26 +224,50 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
   </section>;
 }
 
-function StandingsView({ division, players }: { division: Division; players: Map<string, Player> }) {
+function StandingsView({ division, players, rounds }: {
+  division: Division; players: Map<string, Player>; rounds: NumberedRound[];
+}) {
+  const lastRoundNumber = rounds.at(-1)?.roundNumber;
+  const getRecord = useMemo(() => lastRoundNumber === undefined
+    ? undefined : recordsThrough(rounds, lastRoundNumber), [rounds, lastRoundNumber]);
   const groups = division.finalStandings?.filter(({ placements }) => placements.length) ?? [];
   const didNotFinish = division.finalStandings?.flatMap((group) => group.didNotFinish ?? []) ?? [];
+
+  function recordFor(playerId: string) {
+    return players.has(playerId) ? getRecord?.(playerId) : undefined;
+  }
+
   return <section className="view-section">
     <h2 className="view-title">Final standings</h2>
     {groups.map(({ placements }, index) => <table className="standings-table" key={index}>
       <caption className={groups.length > 1 ? "" : "sr-only"}>
         {groups.length > 1 ? `Ranking group ${index + 1}` : `${division.label} final standings`}
       </caption>
-      <thead><tr><th scope="col">Place</th><th scope="col">Player</th></tr></thead>
+      <thead><tr>
+        <th className="standings-place" scope="col">Place</th>
+        <th scope="col">Player</th>
+        <th className="standings-record" scope="col" aria-label="Wins, losses, ties and match points">W–L–T (Pts)</th>
+      </tr></thead>
       <tbody>
         {placements.toSorted((first, second) => first.place - second.place).map(({ place, playerId }) =>
-          <tr key={playerId}><td>{place}</td><td><PlayerName player={players.get(playerId)} /></td></tr>)}
+          <tr key={playerId}>
+            <td className="standings-place">{place}</td>
+            <td><PlayerName player={players.get(playerId)} /></td>
+            <td className="standings-record"><MatchRecord record={recordFor(playerId)} /></td>
+          </tr>)}
       </tbody>
     </table>)}
     {didNotFinish.length > 0 && <table className="standings-table">
       <caption>Did not finish (DNF)</caption>
-      <thead><tr><th scope="col">Player</th></tr></thead>
+      <thead><tr>
+        <th scope="col">Player</th>
+        <th className="standings-record" scope="col" aria-label="Wins, losses, ties and match points">W–L–T (Pts)</th>
+      </tr></thead>
       <tbody>{didNotFinish.map((playerId) =>
-        <tr key={playerId}><td><PlayerName player={players.get(playerId)} /></td></tr>)}</tbody>
+        <tr key={playerId}>
+          <td><PlayerName player={players.get(playerId)} /></td>
+          <td className="standings-record"><MatchRecord record={recordFor(playerId)} /></td>
+        </tr>)}</tbody>
     </table>}
   </section>;
 }
@@ -297,7 +334,7 @@ export function TournamentPage({ event }: { event: Event }) {
     {round && <Tabs.Content value={view}>
       <RoundView round={round} rounds={rounds} players={players} preferences={preferences} change={change} onPin={togglePin} />
     </Tabs.Content>}
-    {standings && division && <Tabs.Content value="standings"><StandingsView division={division} players={players} /></Tabs.Content>}
+    {standings && division && <Tabs.Content value="standings"><StandingsView division={division} players={players} rounds={rounds} /></Tabs.Content>}
   </Tabs.Root>;
 
   return <>

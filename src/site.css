@@ -116,7 +116,8 @@
   .standings-table caption { @apply mb-2 text-left text-base font-semibold; }
   .standings-table tr { @apply border-b border-zinc-200; }
   .standings-table th, .standings-table td { @apply px-2 py-2.5; }
-  .standings-table th:first-child { @apply w-20; }
-  .standings-table td:first-child { @apply font-semibold tabular-nums; }
+  .standings-table th.standings-place { @apply w-20; }
+  .standings-table td.standings-place { @apply font-semibold tabular-nums; }
+  .standings-table .standings-record { @apply w-28 whitespace-nowrap text-right; }
   .view-footer { @apply mt-5 flex justify-end; }
 }
