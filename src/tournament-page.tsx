@@ -25,10 +25,24 @@ const defaults: Preferences = {
 };
 
 const statusLabels = { ACTIVE: "Active", DROPPED: "Dropped", DISQUALIFIED: "Disqualified", UNKNOWN: "Unknown" };
+const gameLabels = { TCG: "Pokémon TCG", VGC: "Pokémon VGC", GO: "Pokémon GO" };
 const viewOfRound = (round: NumberedRound) => `round-${round.roundNumber}`;
-const roundTitle = (round: NumberedRound) => round.elimination ? round.label ?? `Round ${round.roundNumber}` : `Round ${round.roundNumber}`;
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 const byName = (a: Player, b: Player) => collator.compare(a.displayName, b.displayName) || collator.compare(a.eventCode ?? "", b.eventCode ?? "");
+
+function gameLabel({ gameType, eventType }: Event) {
+  if (gameType === "TCG") {
+    if (eventType === "LEAGUE_CUP") return "TCG Cup";
+    if (eventType === "LEAGUE_CHALLENGE") return "TCG Challenge";
+  }
+  return gameType && gameType !== "UNKNOWN" ? gameLabels[gameType] : undefined;
+}
+
+function roundTitle(round: NumberedRound, swissRounds?: number) {
+  if (round.elimination) return round.label ?? `Round ${round.roundNumber}`;
+  if (swissRounds && round.roundNumber <= swissRounds) return `Swiss round ${round.roundNumber} of ${swissRounds}`;
+  return `Round ${round.roundNumber}`;
+}
 
 function readPreferences(key: string): Preferences {
   try {
@@ -50,9 +64,10 @@ function readPreferences(key: string): Preferences {
   }
 }
 
-function PlayerName({ player }: { player: Player | undefined }) {
+function PlayerName({ player, crossedOut = false }: { player: Player | undefined; crossedOut?: boolean }) {
+  const name = player?.displayName ?? "Player unavailable";
   return <span className="player-name">
-    {player?.displayName ?? "Player unavailable"}
+    {crossedOut ? <s>{name}</s> : name}
     {player?.eventCode && <span className="event-code">{player.eventCode}</span>}
   </span>;
 }
@@ -141,37 +156,63 @@ function MatchRecord({ record }: { record: PlayerRecord | undefined }) {
   </span>;
 }
 
-function PairingPlayer({ player, record, pinned, winner, onPin }: {
-  player: Player | undefined; record: PlayerRecord | undefined; pinned: boolean; winner: boolean;
+function withdrawalRound(player: Player | undefined) {
+  if (player?.status !== "DROPPED" && player?.status !== "DISQUALIFIED") return undefined;
+  const round = player.dropRound;
+  return round !== undefined && Number.isSafeInteger(round) && round > 0 ? round : undefined;
+}
+
+function PairingPlayer({ player, roundNumber, record, pinned, winner, onPin }: {
+  player: Player | undefined; roundNumber: number; record: PlayerRecord | undefined; pinned: boolean; winner: boolean;
   onPin: (id: string) => void;
 }) {
+  const withdrawn = withdrawalRound(player) === roundNumber;
   return <div className={`pairing-player${winner ? " winner" : ""}`}>
     <div className="pairing-name-line">
-      <PlayerName player={player} />
+      <PlayerName player={player} crossedOut={withdrawn} />
       {player && <PinButton player={player} pinned={pinned} onPin={onPin} />}
     </div>
     <MatchRecord record={record} />
+    {withdrawn && player && <span className="roster-status">{statusLabels[player.status]}</span>}
     {winner && <span className="winner-label"><Check size={15} aria-hidden="true" /> Winner</span>}
   </div>;
 }
 
-function RoundView({ round, rounds, players, preferences, change, onPin }: {
-  round: NumberedRound; rounds: NumberedRound[]; players: Map<string, Player>; preferences: Preferences;
+function RoundView({ round, title, cutProgress, rounds, division, players, preferences, change, onPin }: {
+  round: NumberedRound; title: string; cutProgress?: string; rounds: NumberedRound[]; division: Division | undefined;
+  players: Map<string, Player>; preferences: Preferences;
   change: (patch: Partial<Preferences>) => void; onPin: (id: string) => void;
 }) {
   const headingId = useId();
   const filterRef = useRef<HTMLInputElement>(null);
   const focusedPairing = useRef<string | null>(null);
   const getRecord = useMemo(() => recordsThrough(rounds, round.roundNumber), [rounds, round.roundNumber]);
-  const filtered = round.pairings.filter((pairing) =>
+  const showPlayer = (id: string) => (withdrawalRound(players.get(id)) ?? Infinity) >= round.roundNumber;
+  const visiblePlayerIds = (pairing: Pairing) => pairedPlayerIds(pairing).filter(showPlayer);
+  const visiblePairings = round.pairings.filter((pairing) => {
+    const participants = pairedPlayerIds(pairing);
+    const unsettled = pairing.result.outcome === "PENDING" || pairing.result.outcome === "UNKNOWN";
+    // A pairing with a withdrawn opponent should only remain visible as a recorded result.
+    return unsettled ? participants.every(showPlayer) : participants.some(showPlayer);
+  });
+  const filtered = visiblePairings.filter((pairing) =>
     (!preferences.incompleteOnly || (hasTable(pairing) && pairing.result.outcome === "PENDING")) &&
-    pairedPlayerIds(pairing).some((id) => matchesName(players.get(id), preferences.search)));
+    visiblePlayerIds(pairing).some((id) => matchesName(players.get(id), preferences.search)));
   const byTable = (a: Pairing, b: Pairing) =>
     (hasTable(a) ? a.tableNumber! : Infinity) - (hasTable(b) ? b.tableNumber! : Infinity) || 0;
-  const ordered = orderPairings(filtered, preferences.pinnedPlayer, (first, second) =>
+  const pinned = preferences.pinnedPlayer && showPlayer(preferences.pinnedPlayer) ? preferences.pinnedPlayer : null;
+  const firstVisibleName = (pairing: Pairing) => players.get(visiblePlayerIds(pairing)[0])?.displayName ?? "";
+  const ordered = orderPairings(filtered, pinned, (first, second) =>
     (preferences.pairingsSort === "name"
-      ? collator.compare(players.get(first.player1Id)?.displayName ?? "", players.get(second.player1Id)?.displayName ?? "")
+      ? collator.compare(firstVisibleName(first), firstVisibleName(second))
       : 0) || byTable(first, second));
+  const assigned = new Set(round.pairings.flatMap(pairedPlayerIds));
+  const divisionPlayers = new Set(division?.playerIds ?? rounds.flatMap(({ pairings }) => pairings.flatMap(pairedPlayerIds)));
+  const unassignedWithdrawals = preferences.incompleteOnly ? [] : [...divisionPlayers].flatMap((id) => {
+    const player = players.get(id);
+    return player && !assigned.has(id) && withdrawalRound(player) === round.roundNumber &&
+      matchesName(player, preferences.search) ? [player] : [];
+  }).sort(byName);
 
   useEffect(() => {
     if (focusedPairing.current && !ordered.some(({ id }) => id === focusedPairing.current)) {
@@ -181,9 +222,11 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
   }, [ordered]);
 
   return <section aria-labelledby={headingId} className="view-section">
-    <h2 id={headingId} className="view-title">{roundTitle(round)}</h2>
+    <h2 id={headingId} className="view-title">{title}</h2>
+    {cutProgress && <p className="muted small">{cutProgress}</p>}
     <PlayerSearch value={preferences.search} onChange={(search) => change({ search })} pairings
-      hasDuplicates={containsDuplicateName(round.pairings.flatMap(pairedPlayerIds).map((id) => players.get(id)), preferences.search)} />
+      hasDuplicates={containsDuplicateName([...visiblePairings.flatMap(visiblePlayerIds).map((id) => players.get(id)),
+        ...unassignedWithdrawals], preferences.search)} />
     <div className="view-controls round-controls">
       <label className="check-field">
         <input ref={filterRef} type="checkbox" role="switch" checked={preferences.incompleteOnly}
@@ -197,10 +240,9 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
         </select>
       </label>
     </div>
-    {!ordered.length ? <p className="empty-state" role="status">{!round.pairings.length
-      ? "No pairings have been published for this round." : preferences.search.trim()
-        ? "No matching pairings." : "No incomplete tables in this round."}</p> :
-      <ul className="item-list pairing-list" aria-label={`${roundTitle(round)} pairings`}>
+    {!ordered.length && !unassignedWithdrawals.length ? <p className="empty-state" role="status">{preferences.search.trim()
+      ? "No matching pairings." : preferences.incompleteOnly ? "No incomplete tables in this round." : "No pairings for this round."}</p> :
+      <ul className="item-list pairing-list" aria-label={`${title} pairings`}>
         {ordered.map((pairing) => {
           const { player1Id, player2Id, result: { outcome } } = pairing;
           const bye = outcome === "BYE" && !player2Id;
@@ -208,18 +250,23 @@ function RoundView({ round, rounds, players, preferences, change, onPin }: {
           const player1 = players.get(player1Id);
           const player2 = player2Id ? players.get(player2Id) : undefined;
           return <li key={pairing.id} className={`pairing-row${outcome === "TIE" ? " tied" : ""}`} onFocusCapture={() => { focusedPairing.current = pairing.id; }}>
-            <PairingPlayer player={player1} record={player1 && getRecord(player1Id)}
-              pinned={preferences.pinnedPlayer === player1Id} winner={outcome === "PLAYER1_WIN" || bye} onPin={onPin} />
+            {showPlayer(player1Id) ? <PairingPlayer player={player1} roundNumber={round.roundNumber} record={player1 && getRecord(player1Id)}
+              pinned={pinned === player1Id} winner={outcome === "PLAYER1_WIN" || bye} onPin={onPin} /> : <div aria-hidden="true" />}
             <div className="assignment">
               {numbered ? <><span className="assignment-caption">Table</span><strong>{pairing.tableNumber}</strong></> :
                 <strong className="assignment-text">{bye ? "Bye" : "No table"}</strong>}
               {outcome === "TIE" && <span className="assignment-caption">Tie</span>}
               {outcome === "UNPAIRED_LOSS" && <span className="assignment-caption">Loss</span>}
             </div>
-            {player2Id && <PairingPlayer player={player2} record={player2 && getRecord(player2Id)}
-              pinned={preferences.pinnedPlayer === player2Id} winner={outcome === "PLAYER2_WIN"} onPin={onPin} />}
+            {player2Id && showPlayer(player2Id) && <PairingPlayer player={player2} roundNumber={round.roundNumber} record={player2 && getRecord(player2Id)}
+              pinned={pinned === player2Id} winner={outcome === "PLAYER2_WIN"} onPin={onPin} />}
           </li>;
         })}
+        {unassignedWithdrawals.map((player) => <li key={`withdrawal:${player.id}`} className="pairing-row">
+          <PairingPlayer player={player} roundNumber={round.roundNumber} record={getRecord(player.id)}
+            pinned={pinned === player.id} winner={false} onPin={onPin} />
+          <div className="assignment"><strong className="assignment-text">No table</strong></div>
+        </li>)}
       </ul>}
   </section>;
 }
@@ -288,6 +335,15 @@ export function TournamentPage({ event }: { event: Event }) {
   const view = preferences.view === "roster" || (preferences.view === "standings" && standings) || selectedRound
     ? preferences.view : defaultView;
   const round = rounds.find((item) => viewOfRound(item) === view);
+  const { swissRounds, topCut } = division?.schedule ?? {};
+  const cutRound = round?.elimination && swissRounds !== undefined ? round.roundNumber - swissRounds : 0;
+  const cutProgress = topCut && cutRound > 0 && cutRound <= topCut.rounds ? `Top Cut round ${cutRound} of ${topCut.rounds}` : undefined;
+  const format = [
+    gameLabel(event),
+    swissRounds ? `${swissRounds} Swiss ${swissRounds === 1 ? "round" : "rounds"}` : undefined,
+    topCut ? `Top ${topCut.players} (${topCut.rounds} ${topCut.rounds === 1 ? "round" : "rounds"})` : undefined,
+    event.structure === "SINGLE_ELIMINATION" ? "Single elimination" : undefined,
+  ].filter(Boolean);
 
   function change(patch: Partial<Preferences>) {
     setPreferences((previous) => ({ ...previous, ...patch }));
@@ -318,12 +374,16 @@ export function TournamentPage({ event }: { event: Event }) {
   }, [division?.id, latest]);
 
   const contents = <Tabs.Root value={view} onValueChange={(next) => change({ view: next })}>
+    {format.length > 0 && <p className="tournament-format muted small">{format.join(" · ")}</p>}
     <Tabs.List className="round-tabs" aria-label="Roster, rounds and standings">
       <Tabs.Trigger value="roster">Roster</Tabs.Trigger>
-      {rounds.map((item) => <Tabs.Trigger value={viewOfRound(item)} key={item.id}
-        aria-label={item.elimination && item.elimination !== "ROUND" ? `Round ${item.roundNumber}, ${roundTitle(item)}` : roundTitle(item)}>
-        {item.elimination && item.elimination !== "ROUND" ? `${item.roundNumber} · ${roundTitle(item)}` : item.roundNumber}
-      </Tabs.Trigger>)}
+      {rounds.map((item) => {
+        const title = roundTitle(item);
+        const namedCut = item.elimination && item.elimination !== "ROUND";
+        return <Tabs.Trigger value={viewOfRound(item)} key={item.id} aria-label={namedCut ? `Round ${item.roundNumber}, ${title}` : title}>
+          {namedCut ? `${item.roundNumber} · ${title}` : item.roundNumber}
+        </Tabs.Trigger>;
+      })}
       {standings && <Tabs.Trigger value="standings">Standings</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="roster">
@@ -332,7 +392,8 @@ export function TournamentPage({ event }: { event: Event }) {
     {/* Keep the active RoundView mounted when a live update advances it. */}
     {rounds.filter((item) => item !== round).map((item) => <Tabs.Content key={item.id} value={viewOfRound(item)} />)}
     {round && <Tabs.Content value={view}>
-      <RoundView round={round} rounds={rounds} players={players} preferences={preferences} change={change} onPin={togglePin} />
+      <RoundView round={round} title={roundTitle(round, swissRounds)} cutProgress={cutProgress}
+        rounds={rounds} division={division} players={players} preferences={preferences} change={change} onPin={togglePin} />
     </Tabs.Content>}
     {standings && division && <Tabs.Content value="standings"><StandingsView division={division} players={players} rounds={rounds} /></Tabs.Content>}
   </Tabs.Root>;

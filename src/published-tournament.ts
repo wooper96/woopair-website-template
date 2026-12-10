@@ -9,6 +9,7 @@ export type Player = {
   id: string;
   displayName: string;
   status: PlayerStatus;
+  dropRound?: number;
   eventCode?: string;
 };
 
@@ -39,6 +40,7 @@ export type Division = {
   playerIds?: string[];
   rounds: Round[];
   finalStandings?: { placements: Placement[]; didNotFinish?: string[] }[];
+  schedule?: { swissRounds?: number; topCut?: { players: number; rounds: number } | null };
 };
 
 export type EventSummary = {
@@ -52,6 +54,9 @@ export type EventSummary = {
 };
 
 export type Event = EventSummary & {
+  gameType?: "TCG" | "VGC" | "GO" | "UNKNOWN";
+  eventType?: "LEAGUE_CUP" | "LEAGUE_CHALLENGE" | "PREMIER" | "CHAMPIONSHIP_SERIES" | "PRERELEASE" | "CUSTOM" | "UNKNOWN";
+  structure?: "SINGLE_ELIMINATION" | "SWISS" | "SWISS_PLUS_FINALS" | "UNKNOWN";
   roster: Player[];
   divisions: Division[];
 };

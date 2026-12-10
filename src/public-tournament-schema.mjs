@@ -43,10 +43,18 @@ function isPairing(value) {
       value.tableNumber >= 0)) && object(value.result) && outcomes.has(value.result.outcome);
 }
 
+function isSchedule(value) {
+  return object(value) && (value.swissRounds !== undefined || value.topCut !== undefined) &&
+    (value.swissRounds === undefined || positiveInteger(value.swissRounds)) &&
+    (value.topCut === undefined || value.topCut === null || (object(value.topCut) && positiveInteger(value.topCut.players) &&
+      value.topCut.players >= 2 && positiveInteger(value.topCut.rounds)));
+}
+
 function isDivision(value) {
   return object(value) && text(value.id) && text(value.label) &&
     Array.isArray(value.ageGroups) && value.ageGroups.every((age) => ages.has(age)) &&
     (value.playerIds === undefined || (Array.isArray(value.playerIds) && value.playerIds.every(text))) &&
+    (value.schedule === undefined || isSchedule(value.schedule)) &&
     Array.isArray(value.rounds) && value.rounds.every((round) => object(round) && text(round.id) &&
       (round.kind === "ROUND" || round.kind === "RESULTS") &&
       (round.roundNumber === undefined || positiveInteger(round.roundNumber)) &&
