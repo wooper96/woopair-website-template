@@ -103,7 +103,7 @@
   .event-code { @apply ml-1.5 inline-block rounded bg-zinc-200 px-1.5 text-sm font-medium tabular-nums text-zinc-800; }
   .roster-status { @apply block text-sm text-zinc-600; }
   .icon-button { @apply inline-grid size-11 shrink-0 place-items-center rounded-full text-zinc-600; }
-  .icon-button:hover, .icon-button[aria-pressed="true"] { @apply bg-zinc-200 text-zinc-950; }
+  .icon-button:hover, .icon-button[aria-pressed="true"] { @apply text-zinc-950; }
   .pairing-row {
     @apply grid items-stretch gap-x-1 py-1.5 sm:gap-x-3;
     grid-template-columns: minmax(0, 1fr) clamp(3.1rem, 15vw, 5.2rem) minmax(0, 1fr);
