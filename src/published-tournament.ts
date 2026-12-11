@@ -9,6 +9,7 @@ export type Player = {
   id: string;
   displayName: string;
   status: PlayerStatus;
+  ageGroup?: AgeGroup;
   dropRound?: number;
   eventCode?: string;
 };

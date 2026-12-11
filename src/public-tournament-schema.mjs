@@ -33,6 +33,7 @@ function isSummary(value) {
 
 function isPlayer(value) {
   return object(value) && text(value.id) && text(value.displayName) && statuses.has(value.status) &&
+    (value.ageGroup === undefined || ages.has(value.ageGroup)) &&
     (value.eventCode === undefined || (typeof value.eventCode === "string" && /^\d{4}$/.test(value.eventCode)));
 }
 

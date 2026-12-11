@@ -98,6 +98,11 @@
   }
   .check-field input[role="switch"]:checked { background: #27272a; border-color: #27272a; justify-items: end; }
 
+  .roster-summary { @apply space-y-1; }
+  .roster-summary dl { @apply flex flex-wrap gap-x-4 gap-y-1 text-sm; }
+  .roster-summary dl div { @apply flex items-baseline gap-1.5; }
+  .roster-summary dd { @apply font-semibold tabular-nums; }
+  .roster-age-group { @apply ml-2 inline-block rounded bg-zinc-100 px-1.5 text-sm text-zinc-700; }
   .roster-list li { @apply flex min-h-14 items-center justify-between gap-2 px-2 py-1.5; }
   .player-name { @apply font-semibold; overflow-wrap: anywhere; }
   .event-code { @apply ml-1.5 inline-block rounded bg-zinc-200 px-1.5 text-sm font-medium tabular-nums text-zinc-800; }

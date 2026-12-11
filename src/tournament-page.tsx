@@ -1,7 +1,7 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import { Check, Pin, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { Division, Event, NumberedRound, Pairing, Player } from "./published-tournament";
+import type { AgeGroup, Division, Event, NumberedRound, Pairing, Player } from "./published-tournament";
 import {
   defaultDivision, hasStandings, hasTable, matchesName, numberedRounds, orderDivisions, orderPairings,
   pairedPlayerIds, recordsThrough, rosterDivisionLabels, type PlayerRecord,
@@ -25,6 +25,7 @@ const defaults: Preferences = {
 };
 
 const statusLabels = { ACTIVE: "Active", DROPPED: "Dropped", DISQUALIFIED: "Disqualified", UNKNOWN: "Unknown" };
+const rosterAgeLabels: Record<AgeGroup, string> = { MA: "Masters", SR: "Seniors", JR: "Juniors" };
 const gameLabels = { TCG: "Pokémon TCG", VGC: "Pokémon VGC", GO: "Pokémon GO" };
 const viewOfRound = (round: NumberedRound) => `round-${round.roundNumber}`;
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
@@ -100,11 +101,33 @@ function containsDuplicateName(players: (Player | undefined)[], query: string) {
     players.some((player) => player?.eventCode && matchesName(player, query)));
 }
 
-function RosterView({ roster, division, divisions, preferences, change, onPin }: {
-  roster: Player[]; division: Division | undefined; divisions: Division[]; preferences: Preferences;
+function RosterAgeSummary({ roster }: { roster: Player[] }) {
+  if (!roster.length) return null;
+
+  const counts = { MA: 0, SR: 0, JR: 0 };
+  let unclassified = 0;
+  for (const { ageGroup } of roster) {
+    if (ageGroup) counts[ageGroup]++;
+    else unclassified++;
+  }
+
+  return <div className="roster-summary">
+    {unclassified < roster.length && <dl aria-label="Age divisions across the full roster">
+      {(Object.keys(rosterAgeLabels) as AgeGroup[]).map((age) => <div key={age}>
+        <dt>{rosterAgeLabels[age]}</dt><dd>{counts[age]}</dd>
+      </div>)}
+    </dl>}
+    {unclassified > 0 && <p className="muted small">
+      Age division unavailable for {unclassified} {unclassified === 1 ? "player" : "players"}.
+    </p>}
+  </div>;
+}
+
+function RosterView({ roster, gameType, division, divisions, preferences, change, onPin }: {
+  roster: Player[]; gameType: Event["gameType"]; division: Division | undefined; divisions: Division[]; preferences: Preferences;
   change: (patch: Partial<Preferences>) => void; onPin: (id: string) => void;
 }) {
-  const labelFor = useMemo(() => rosterDivisionLabels(divisions), [divisions]);
+  const playGroupFor = useMemo(() => rosterDivisionLabels(divisions), [divisions]);
   const members = division?.playerIds && new Set(division.playerIds);
   const scoped = members && !preferences.allPlayers ? roster.filter(({ id }) => members.has(id)) : roster;
   const players = scoped.filter((player) => (!preferences.rosterStatus || player.status === preferences.rosterStatus) &&
@@ -112,6 +135,7 @@ function RosterView({ roster, division, divisions, preferences, change, onPin }:
   const id = useId();
   return <section aria-labelledby={`${id}-heading`} className="view-section">
     <h2 id={`${id}-heading`} className="view-title">Roster</h2>
+    {gameType !== "GO" && <RosterAgeSummary roster={roster} />}
     <PlayerSearch value={preferences.search} onChange={(search) => change({ search })}
       hasDuplicates={containsDuplicateName(scoped, preferences.search)} />
     <div className="view-controls">
@@ -134,13 +158,17 @@ function RosterView({ roster, division, divisions, preferences, change, onPin }:
     </div>
     {!players.length ? <p className="empty-state" role="status">{roster.length ? "No matching players." : "The roster has no players yet."}</p> :
       <ul className="item-list roster-list" aria-label="Players">
-        {players.map((player) => <li key={player.id}>
-          <div>
-            <PlayerName player={player} />
-            <span className="roster-status">{labelFor(player.id) ?? "Division unavailable"} · {statusLabels[player.status]}</span>
-          </div>
-          <PinButton player={player} pinned={preferences.pinnedPlayer === player.id} onPin={onPin} />
-        </li>)}
+        {players.map((player) => {
+          const playGroup = player.ageGroup === undefined ? playGroupFor(player.id) : undefined;
+          return <li key={player.id}>
+            <div>
+              <PlayerName player={player} />
+              {player.ageGroup && <span className="roster-age-group">{rosterAgeLabels[player.ageGroup]}</span>}
+              <span className="roster-status">{playGroup && <>Playing in {playGroup} · </>}{statusLabels[player.status]}</span>
+            </div>
+            <PinButton player={player} pinned={preferences.pinnedPlayer === player.id} onPin={onPin} />
+          </li>;
+        })}
       </ul>}
   </section>;
 }
@@ -391,7 +419,7 @@ export function TournamentPage({ event }: { event: Event }) {
       {standings && <Tabs.Trigger value="standings">Standings</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="roster">
-      {view === "roster" && <RosterView roster={event.roster} division={division} divisions={divisions}
+      {view === "roster" && <RosterView roster={event.roster} gameType={event.gameType} division={division} divisions={divisions}
         preferences={preferences} change={change} onPin={togglePin} />}
     </Tabs.Content>
     {/* Keep the active RoundView mounted when a live update advances it. */}
