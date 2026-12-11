@@ -1,9 +1,10 @@
 import * as Tabs from "@radix-ui/react-tabs";
 import { Check, Pin, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AgeGroup, Division, Event, NumberedRound, Pairing, Player } from "./published-tournament";
+import type { AgeGroup, Division, Event, NumberedRound, Pairing, Placement, Player } from "./published-tournament";
+import { combinedSwissPlacements } from "./public-tournament-schema.mjs";
 import {
-  defaultDivision, hasStandings, hasTable, matchesName, numberedRounds, orderDivisions, orderPairings,
+  ageOrder, defaultDivision, hasStandings, hasTable, matchesName, numberedRounds, orderDivisions, orderPairings,
   pairedPlayerIds, recordsThrough, rosterDivisionLabels, type PlayerRecord,
 } from "./tournament-view";
 
@@ -129,7 +130,8 @@ function RosterView({ roster, gameType, division, divisions, preferences, change
 }) {
   const playGroupFor = useMemo(() => rosterDivisionLabels(divisions), [divisions]);
   const members = division?.playerIds && new Set(division.playerIds);
-  const scoped = members && !preferences.allPlayers ? roster.filter(({ id }) => members.has(id)) : roster;
+  const divisionRoster = members ? roster.filter(({ id }) => members.has(id)) : roster;
+  const scoped = preferences.allPlayers ? roster : divisionRoster;
   const players = scoped.filter((player) => (!preferences.rosterStatus || player.status === preferences.rosterStatus) &&
     matchesName(player, preferences.search)).sort((first, second) => preferences.rosterSort === "asc" ? byName(first, second) : byName(second, first));
   const id = useId();
@@ -151,9 +153,9 @@ function RosterView({ roster, gameType, division, divisions, preferences, change
           <option value="desc">Name Z–A</option>
         </select>
       </label>
-      {members && <label className="check-field">
+      {divisionRoster.length < roster.length && <label className="check-field">
         <input type="checkbox" checked={preferences.allPlayers} onChange={(event) => change({ allPlayers: event.target.checked })} />
-        All players
+        Show full roster
       </label>}
     </div>
     {!players.length ? <p className="empty-state" role="status">{roster.length ? "No matching players." : "The roster has no players yet."}</p> :
@@ -164,7 +166,7 @@ function RosterView({ roster, gameType, division, divisions, preferences, change
             <div>
               <PlayerName player={player} />
               {player.ageGroup && <span className="roster-age-group">{rosterAgeLabels[player.ageGroup]}</span>}
-              <span className="roster-status">{playGroup && <>Playing in {playGroup} · </>}{statusLabels[player.status]}</span>
+              <span className="roster-status">{playGroup && <>Playing in {playGroup} · </>}{playerStatusLabel(player)}</span>
             </div>
             <PinButton player={player} pinned={preferences.pinnedPlayer === player.id} onPin={onPin} />
           </li>;
@@ -192,6 +194,12 @@ function withdrawalRound(player: Player | undefined) {
   if (player?.status !== "DROPPED" && player?.status !== "DISQUALIFIED") return undefined;
   const round = player.dropRound;
   return round !== undefined && Number.isSafeInteger(round) && round > 0 ? round : undefined;
+}
+
+function playerStatusLabel(player: Player) {
+  const label = statusLabels[player.status];
+  const round = withdrawalRound(player);
+  return round === undefined ? label : `${label} in round ${round}`;
 }
 
 function PairingPlayer({ player, roundNumber, record, pinned, winner, onPin }: {
@@ -303,13 +311,58 @@ function RoundView({ round, title, cutProgress, rounds, division, players, prefe
   </section>;
 }
 
+function StandingsPlayer({ player }: { player: Player | undefined }) {
+  return <>
+    <PlayerName player={player} />
+    {(player?.status === "DROPPED" || player?.status === "DISQUALIFIED") &&
+      <span className="roster-status">{playerStatusLabel(player)}</span>}
+  </>;
+}
+
+function RankedStandingsTable({ title, hideCaption, placements, players, getRecord }: {
+  title: string; hideCaption?: boolean; placements: Placement[]; players: Map<string, Player>;
+  getRecord?: (playerId: string) => PlayerRecord | undefined;
+}) {
+  return <table className="standings-table">
+    <caption className={hideCaption ? "sr-only" : undefined}>{title}</caption>
+    <thead><tr>
+      <th className="standings-place" scope="col">Place</th>
+      <th scope="col">Player</th>
+      <th className="standings-record" scope="col" aria-label="Wins, losses, ties and match points">W–L–T (Pts)</th>
+    </tr></thead>
+    <tbody>
+      {placements.toSorted((first, second) => first.place - second.place).map(({ place, playerId }) => {
+        const player = players.get(playerId);
+        return <tr key={playerId}>
+          <td className="standings-place">{place}</td>
+          <td><StandingsPlayer player={player} /></td>
+          <td className="standings-record"><MatchRecord record={player && getRecord?.(playerId)} /></td>
+        </tr>;
+      })}
+    </tbody>
+  </table>;
+}
+
 function StandingsView({ division, players, rounds }: {
   division: Division; players: Map<string, Player>; rounds: NumberedRound[];
 }) {
   const lastRoundNumber = rounds.at(-1)?.roundNumber;
   const getRecord = useMemo(() => lastRoundNumber === undefined
     ? undefined : recordsThrough(rounds, lastRoundNumber), [rounds, lastRoundNumber]);
-  const groups = division.finalStandings?.filter(({ placements }) => placements.length) ?? [];
+  const combined = combinedSwissPlacements(division, players);
+  const swissTotal = division.schedule?.swissRounds;
+  const getSwissRecord = useMemo(() => {
+    if (!combined) return;
+    const swiss = rounds.filter(({ elimination, roundNumber }) => !elimination && (swissTotal === undefined || roundNumber <= swissTotal));
+    const lastSwiss = swiss.at(-1)?.roundNumber;
+    if (lastSwiss !== undefined) return recordsThrough(swiss, lastSwiss);
+  }, [combined, rounds, swissTotal]);
+  const groups = (division.finalStandings ?? []).filter(({ placements }) => placements.length)
+    .map(({ placements }, index) => {
+      const firstAge = players.get(placements[0].playerId)?.ageGroup;
+      const age = firstAge && placements.every(({ playerId }) => players.get(playerId)?.ageGroup === firstAge) ? firstAge : undefined;
+      return { placements, index, age };
+    }).sort((first, second) => (first.age ? ageOrder[first.age] : 3) - (second.age ? ageOrder[second.age] : 3));
   const didNotFinish = division.finalStandings?.flatMap((group) => group.didNotFinish ?? []) ?? [];
 
   function recordFor(playerId: string) {
@@ -318,24 +371,10 @@ function StandingsView({ division, players, rounds }: {
 
   return <section className="view-section">
     <h2 className="view-title">Final standings</h2>
-    {groups.map(({ placements }, index) => <table className="standings-table" key={index}>
-      <caption className={groups.length > 1 ? "" : "sr-only"}>
-        {groups.length > 1 ? `Ranking group ${index + 1}` : `${division.label} final standings`}
-      </caption>
-      <thead><tr>
-        <th className="standings-place" scope="col">Place</th>
-        <th scope="col">Player</th>
-        <th className="standings-record" scope="col" aria-label="Wins, losses, ties and match points">W–L–T (Pts)</th>
-      </tr></thead>
-      <tbody>
-        {placements.toSorted((first, second) => first.place - second.place).map(({ place, playerId }) =>
-          <tr key={playerId}>
-            <td className="standings-place">{place}</td>
-            <td><PlayerName player={players.get(playerId)} /></td>
-            <td className="standings-record"><MatchRecord record={recordFor(playerId)} /></td>
-          </tr>)}
-      </tbody>
-    </table>)}
+    {groups.map(({ placements, age, index }) => <RankedStandingsTable key={index}
+      title={age ? rosterAgeLabels[age] : groups.length > 1 ? `Ranking group ${index + 1}` : `${division.label} final standings`}
+      hideCaption={groups.length === 1 && (!age || rosterAgeLabels[age] === division.label)}
+      placements={placements} players={players} getRecord={getRecord} />)}
     {didNotFinish.length > 0 && <table className="standings-table">
       <caption>Did not finish (DNF)</caption>
       <thead><tr>
@@ -344,10 +383,11 @@ function StandingsView({ division, players, rounds }: {
       </tr></thead>
       <tbody>{didNotFinish.map((playerId) =>
         <tr key={playerId}>
-          <td><PlayerName player={players.get(playerId)} /></td>
+          <td><StandingsPlayer player={players.get(playerId)} /></td>
           <td className="standings-record"><MatchRecord record={recordFor(playerId)} /></td>
         </tr>)}</tbody>
     </table>}
+    {combined && <RankedStandingsTable title="Combined Swiss standings" placements={combined} players={players} getRecord={getSwissRecord} />}
   </section>;
 }
 

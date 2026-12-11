@@ -1,6 +1,6 @@
 import type { Division, NumberedRound, Pairing, Player } from "./published-tournament";
 
-const ageOrder = { JR: 0, SR: 1, MA: 2 };
+export const ageOrder = { JR: 0, SR: 1, MA: 2 };
 
 export function orderDivisions(divisions: Division[]) {
   return divisions.map((division) => ({

@@ -32,7 +32,7 @@ type Round = {
 };
 
 export type NumberedRound = Round & { roundNumber: number };
-type Placement = { playerId: string; place: number };
+export type Placement = { playerId: string; place: number };
 
 export type Division = {
   id: string;
@@ -41,6 +41,7 @@ export type Division = {
   playerIds?: string[];
   rounds: Round[];
   finalStandings?: { placements: Placement[]; didNotFinish?: string[] }[];
+  combinedSwissStandings?: Placement[];
   schedule?: { swissRounds?: number; topCut?: { players: number; rounds: number } | null };
 };
 

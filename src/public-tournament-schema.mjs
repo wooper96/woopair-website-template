@@ -51,6 +51,28 @@ function isSchedule(value) {
       value.topCut.players >= 2 && positiveInteger(value.topCut.rounds)));
 }
 
+function isPlacement(value) {
+  return object(value) && text(value.playerId) && positiveInteger(value.place);
+}
+
+export function combinedSwissPlacements(division, players) {
+  const { combinedSwissStandings, finalStandings, playerIds } = division;
+  if (!Array.isArray(combinedSwissStandings) || !combinedSwissStandings.length || !playerIds || !finalStandings) return;
+  const members = new Set(playerIds);
+  const placed = new Set();
+  const groupAges = new Set(division.ageGroups);
+  for (const placement of combinedSwissStandings) {
+    if (!isPlacement(placement)) return;
+    const { playerId } = placement;
+    const player = players.get(playerId);
+    if (!members.has(playerId) || !player || placed.has(playerId)) return;
+    placed.add(playerId);
+    if (player.ageGroup) groupAges.add(player.ageGroup);
+  }
+  if (groupAges.size < 2 || finalStandings.some(({ placements }) => placements.some(({ playerId }) => !placed.has(playerId)))) return;
+  return combinedSwissStandings;
+}
+
 function isDivision(value) {
   return object(value) && text(value.id) && text(value.label) &&
     Array.isArray(value.ageGroups) && value.ageGroups.every((age) => ages.has(age)) &&
@@ -61,9 +83,11 @@ function isDivision(value) {
       (round.roundNumber === undefined || positiveInteger(round.roundNumber)) &&
       (round.elimination === undefined || (round.kind === "ROUND" && eliminationStages.has(round.elimination) && text(round.label))) &&
       Array.isArray(round.pairings) && round.pairings.every(isPairing)) &&
+    (value.combinedSwissStandings === undefined || (Array.isArray(value.combinedSwissStandings) &&
+      value.combinedSwissStandings.every(isPlacement))) &&
     (value.finalStandings === undefined || (Array.isArray(value.finalStandings) &&
       value.finalStandings.every((group) => object(group) && Array.isArray(group.placements) &&
-        group.placements.every((placement) => object(placement) && text(placement.playerId) && positiveInteger(placement.place)) &&
+        group.placements.every(isPlacement) &&
         (group.didNotFinish === undefined || (Array.isArray(group.didNotFinish) && group.didNotFinish.every(text))))));
 }
 
