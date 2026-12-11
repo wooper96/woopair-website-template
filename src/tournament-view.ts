@@ -15,6 +15,32 @@ export function defaultDivision(divisions: Division[]) {
     divisions.find(({ ageGroups }) => ageGroups.includes("MA")) ?? divisions[0];
 }
 
+export function rosterDivisionLabels(divisions: Division[]) {
+  const membership = new Map<string, string | undefined>();
+  const history = new Map<string, string | undefined>();
+
+  function index(assignments: Map<string, string | undefined>, ids: string[], label: string) {
+    for (const id of new Set(ids)) {
+      assignments.set(id, assignments.has(id) ? undefined : label);
+    }
+  }
+
+  for (const { label, playerIds, rounds, finalStandings } of divisions) {
+    if (playerIds !== undefined) {
+      index(membership, playerIds, label);
+      continue;
+    }
+    // An opponent or a bye establishes participation. A solo placeholder or late-entry loss does not.
+    const pairedIds = rounds.filter(({ kind }) => kind === "ROUND").flatMap(({ pairings }) =>
+      pairings.filter(({ player2Id, result }) => player2Id || result.outcome === "BYE").flatMap(pairedPlayerIds));
+    const standingIds = finalStandings?.flatMap(({ placements, didNotFinish }) =>
+      [...placements.map(({ playerId }) => playerId), ...(didNotFinish ?? [])]) ?? [];
+    index(history, [...pairedIds, ...standingIds], label);
+  }
+
+  return (id: string) => membership.has(id) ? membership.get(id) : history.get(id);
+}
+
 export function numberedRounds(division: Division | undefined): NumberedRound[] {
   return (division?.rounds ?? []).filter((round): round is NumberedRound =>
     round.kind === "ROUND" && round.roundNumber !== undefined,

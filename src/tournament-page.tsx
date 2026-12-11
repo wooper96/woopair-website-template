@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Division, Event, NumberedRound, Pairing, Player } from "./published-tournament";
 import {
   defaultDivision, hasStandings, hasTable, matchesName, numberedRounds, orderDivisions, orderPairings,
-  pairedPlayerIds, recordsThrough, type PlayerRecord,
+  pairedPlayerIds, recordsThrough, rosterDivisionLabels, type PlayerRecord,
 } from "./tournament-view";
 
 type Preferences = {
@@ -100,10 +100,11 @@ function containsDuplicateName(players: (Player | undefined)[], query: string) {
     players.some((player) => player?.eventCode && matchesName(player, query)));
 }
 
-function RosterView({ roster, division, preferences, change, onPin }: {
-  roster: Player[]; division: Division | undefined; preferences: Preferences;
+function RosterView({ roster, division, divisions, preferences, change, onPin }: {
+  roster: Player[]; division: Division | undefined; divisions: Division[]; preferences: Preferences;
   change: (patch: Partial<Preferences>) => void; onPin: (id: string) => void;
 }) {
+  const labelFor = useMemo(() => rosterDivisionLabels(divisions), [divisions]);
   const members = division?.playerIds && new Set(division.playerIds);
   const scoped = members && !preferences.allPlayers ? roster.filter(({ id }) => members.has(id)) : roster;
   const players = scoped.filter((player) => (!preferences.rosterStatus || player.status === preferences.rosterStatus) &&
@@ -134,7 +135,10 @@ function RosterView({ roster, division, preferences, change, onPin }: {
     {!players.length ? <p className="empty-state" role="status">{roster.length ? "No matching players." : "The roster has no players yet."}</p> :
       <ul className="item-list roster-list" aria-label="Players">
         {players.map((player) => <li key={player.id}>
-          <div><PlayerName player={player} /><span className="roster-status">{statusLabels[player.status]}</span></div>
+          <div>
+            <PlayerName player={player} />
+            <span className="roster-status">{labelFor(player.id) ?? "Division unavailable"} · {statusLabels[player.status]}</span>
+          </div>
           <PinButton player={player} pinned={preferences.pinnedPlayer === player.id} onPin={onPin} />
         </li>)}
       </ul>}
@@ -387,7 +391,8 @@ export function TournamentPage({ event }: { event: Event }) {
       {standings && <Tabs.Trigger value="standings">Standings</Tabs.Trigger>}
     </Tabs.List>
     <Tabs.Content value="roster">
-      {view === "roster" && <RosterView roster={event.roster} division={division} preferences={preferences} change={change} onPin={togglePin} />}
+      {view === "roster" && <RosterView roster={event.roster} division={division} divisions={divisions}
+        preferences={preferences} change={change} onPin={togglePin} />}
     </Tabs.Content>
     {/* Keep the active RoundView mounted when a live update advances it. */}
     {rounds.filter((item) => item !== round).map((item) => <Tabs.Content key={item.id} value={viewOfRound(item)} />)}
