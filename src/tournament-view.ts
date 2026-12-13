@@ -1,6 +1,47 @@
-import type { Division, NumberedRound, Pairing, Player } from "./published-tournament";
+import type { AgeGroup, Division, Event, NumberedRound, Pairing, Player } from "./published-tournament";
 
 export const ageOrder = { JR: 0, SR: 1, MA: 2 };
+const gameLabels = { TCG: "Pokémon TCG", VGC: "Pokémon VGC", GO: "Pokémon GO" };
+export const ageGroupLabels: Record<AgeGroup, string> = { MA: "Masters", SR: "Seniors", JR: "Juniors" };
+
+function gameLabel({ gameType, eventType }: Pick<Event, "gameType" | "eventType">) {
+  if (gameType === "TCG") {
+    if (eventType === "LEAGUE_CUP") return "TCG Cup";
+    if (eventType === "LEAGUE_CHALLENGE") return "TCG Challenge";
+  }
+  return gameType && gameType !== "UNKNOWN" ? gameLabels[gameType] : undefined;
+}
+
+export function tournamentFormat(event: Pick<Event, "gameType" | "eventType" | "structure">,
+  schedule: Division["schedule"], topCutByAgeGroup?: Division["topCutByAgeGroup"]) {
+  const { swissRounds, topCut } = schedule ?? {};
+  const label = gameLabel(event);
+  if (event.gameType === "TCG" && event.eventType === "LEAGUE_CUP" && topCutByAgeGroup) {
+    const ageGroups = Object.keys(ageOrder) as AgeGroup[];
+    const swissOnly = ageGroups.filter((age) => topCutByAgeGroup[age] === null).map((age) => ageGroupLabels[age]);
+    const cuts = ageGroups.flatMap((age) => {
+      const cut = topCutByAgeGroup[age];
+      if (!cut) return [];
+      const format = `Top ${cut.players} (${cut.rounds} ${cut.rounds === 1 ? "round" : "rounds"})`;
+      return [`${ageGroupLabels[age]} ${swissRounds === undefined ? format : `${swissRounds + cut.rounds} total rounds, ${format}`}`];
+    });
+    const shared = swissRounds === undefined ? undefined : `${swissRounds} shared Swiss ${swissRounds === 1 ? "round" : "rounds"}`;
+    const noCut = swissOnly.length ? `${swissOnly.join(" / ")} ${swissRounds === undefined ? "no cut" : `${swissRounds} total rounds`}` : undefined;
+    return [label, shared, noCut, ...cuts].filter(Boolean).join(" · ");
+  }
+  if (event.gameType === "TCG" && event.eventType === "LEAGUE_CUP" && swissRounds !== undefined && topCut !== undefined) {
+    const total = swissRounds + (topCut?.rounds ?? 0);
+    const totalLabel = `${total} total ${total === 1 ? "round" : "rounds"}`;
+    return topCut ? `${label} · ${totalLabel} (${swissRounds} Swiss + ${topCut.rounds} Top Cut) · Top ${topCut.players}`
+      : `${label} · ${totalLabel}`;
+  }
+  return [
+    label,
+    swissRounds ? `${swissRounds} Swiss ${swissRounds === 1 ? "round" : "rounds"}` : undefined,
+    topCut ? `Top ${topCut.players} (${topCut.rounds} ${topCut.rounds === 1 ? "round" : "rounds"})` : undefined,
+    event.structure === "SINGLE_ELIMINATION" ? "Single elimination" : undefined,
+  ].filter(Boolean).join(" · ");
+}
 
 export function orderDivisions(divisions: Division[]) {
   return divisions.map((division) => ({

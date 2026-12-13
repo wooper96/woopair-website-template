@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { deployPages, deployWithRecovery, retryPages } = require("../.github/scripts/deploy-pages.cjs");
+// The template's npm test command uses this entry point.
+require("./tournament-format.test.cjs");
 
 const context = { repo: { owner: "TestLeague", repo: "league-site" }, sha: "a".repeat(40) };
 const create = "POST /repos/{owner}/{repo}/pages/deployments";

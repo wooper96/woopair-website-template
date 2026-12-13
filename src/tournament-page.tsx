@@ -4,8 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { AgeGroup, Division, Event, NumberedRound, Pairing, Placement, Player } from "./published-tournament";
 import { combinedSwissPlacements } from "./public-tournament-schema.mjs";
 import {
-  ageOrder, defaultDivision, hasStandings, hasTable, matchesName, numberedRounds, orderDivisions, orderPairings,
-  pairedPlayerIds, recordsThrough, rosterDivisionLabels, type PlayerRecord,
+  ageGroupLabels as rosterAgeLabels, ageOrder, defaultDivision, hasStandings, hasTable, matchesName, numberedRounds, orderDivisions, orderPairings,
+  pairedPlayerIds, recordsThrough, rosterDivisionLabels, tournamentFormat, type PlayerRecord,
 } from "./tournament-view";
 
 type Preferences = {
@@ -26,19 +26,9 @@ const defaults: Preferences = {
 };
 
 const statusLabels = { ACTIVE: "Active", DROPPED: "Dropped", DISQUALIFIED: "Disqualified", UNKNOWN: "Unknown" };
-const rosterAgeLabels: Record<AgeGroup, string> = { MA: "Masters", SR: "Seniors", JR: "Juniors" };
-const gameLabels = { TCG: "Pokémon TCG", VGC: "Pokémon VGC", GO: "Pokémon GO" };
 const viewOfRound = (round: NumberedRound) => `round-${round.roundNumber}`;
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 const byName = (a: Player, b: Player) => collator.compare(a.displayName, b.displayName) || collator.compare(a.eventCode ?? "", b.eventCode ?? "");
-
-function gameLabel({ gameType, eventType }: Event) {
-  if (gameType === "TCG") {
-    if (eventType === "LEAGUE_CUP") return "TCG Cup";
-    if (eventType === "LEAGUE_CHALLENGE") return "TCG Challenge";
-  }
-  return gameType && gameType !== "UNKNOWN" ? gameLabels[gameType] : undefined;
-}
 
 function roundTitle(round: NumberedRound, swissRounds?: number) {
   if (round.elimination) return round.label ?? `Round ${round.roundNumber}`;
@@ -407,15 +397,11 @@ export function TournamentPage({ event }: { event: Event }) {
   const view = preferences.view === "roster" || (preferences.view === "standings" && standings) || selectedRound
     ? preferences.view : defaultView;
   const round = rounds.find((item) => viewOfRound(item) === view);
-  const { swissRounds, topCut } = division?.schedule ?? {};
+  const { swissRounds, topCut: divisionCut } = division?.schedule ?? {};
+  const topCut = divisionCut ?? Object.values(division?.topCutByAgeGroup ?? {}).find((cut) => cut != null);
   const cutRound = round?.elimination && swissRounds !== undefined ? round.roundNumber - swissRounds : 0;
   const cutProgress = topCut && cutRound > 0 && cutRound <= topCut.rounds ? `Top Cut round ${cutRound} of ${topCut.rounds}` : undefined;
-  const format = [
-    gameLabel(event),
-    swissRounds ? `${swissRounds} Swiss ${swissRounds === 1 ? "round" : "rounds"}` : undefined,
-    topCut ? `Top ${topCut.players} (${topCut.rounds} ${topCut.rounds === 1 ? "round" : "rounds"})` : undefined,
-    event.structure === "SINGLE_ELIMINATION" ? "Single elimination" : undefined,
-  ].filter(Boolean);
+  const format = tournamentFormat(event, division?.schedule, division?.topCutByAgeGroup);
 
   function change(patch: Partial<Preferences>) {
     setPreferences((previous) => ({ ...previous, ...patch }));
@@ -446,7 +432,7 @@ export function TournamentPage({ event }: { event: Event }) {
   }, [division?.id, latest]);
 
   const contents = <Tabs.Root value={view} onValueChange={(next) => change({ view: next })}>
-    {format.length > 0 && <p className="tournament-format muted small">{format.join(" · ")}</p>}
+    {format && <p className="tournament-format muted small">{format}</p>}
     <Tabs.List className="round-tabs" aria-label="Roster, rounds and standings">
       <Tabs.Trigger value="roster">Roster</Tabs.Trigger>
       {rounds.map((item) => {

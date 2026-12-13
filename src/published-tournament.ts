@@ -43,6 +43,7 @@ export type Division = {
   finalStandings?: { placements: Placement[]; didNotFinish?: string[] }[];
   combinedSwissStandings?: Placement[];
   schedule?: { swissRounds?: number; topCut?: { players: number; rounds: number } | null };
+  topCutByAgeGroup?: Partial<Record<AgeGroup, { players: number; rounds: number } | null>>;
 };
 
 export type EventSummary = {
