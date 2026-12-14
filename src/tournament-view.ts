@@ -16,7 +16,9 @@ export function tournamentFormat(event: Pick<Event, "gameType" | "eventType" | "
   schedule: Division["schedule"], topCutByAgeGroup?: Division["topCutByAgeGroup"]) {
   const { swissRounds, topCut } = schedule ?? {};
   const label = gameLabel(event);
-  if (event.gameType === "TCG" && event.eventType === "LEAGUE_CUP" && topCutByAgeGroup) {
+  const cupFormat = (event.gameType === "TCG" && event.eventType === "LEAGUE_CUP") ||
+    (event.gameType === "VGC" && event.eventType === "PREMIER");
+  if (cupFormat && topCutByAgeGroup) {
     const ageGroups = Object.keys(ageOrder) as AgeGroup[];
     const swissOnly = ageGroups.filter((age) => topCutByAgeGroup[age] === null).map((age) => ageGroupLabels[age]);
     const cuts = ageGroups.flatMap((age) => {
@@ -29,7 +31,7 @@ export function tournamentFormat(event: Pick<Event, "gameType" | "eventType" | "
     const noCut = swissOnly.length ? `${swissOnly.join(" / ")} ${swissRounds === undefined ? "no cut" : `${swissRounds} total rounds`}` : undefined;
     return [label, shared, noCut, ...cuts].filter(Boolean).join(" · ");
   }
-  if (event.gameType === "TCG" && event.eventType === "LEAGUE_CUP" && swissRounds !== undefined && topCut !== undefined) {
+  if (cupFormat && swissRounds !== undefined && topCut !== undefined) {
     const total = swissRounds + (topCut?.rounds ?? 0);
     const totalLabel = `${total} total ${total === 1 ? "round" : "rounds"}`;
     return topCut ? `${label} · ${totalLabel} (${swissRounds} Swiss + ${topCut.rounds} Top Cut) · Top ${topCut.players}`
@@ -89,7 +91,8 @@ export function numberedRounds(division: Division | undefined): NumberedRound[] 
 }
 
 export function hasStandings(division: Division | undefined) {
-  return Boolean(division?.finalStandings?.some(({ placements, didNotFinish }) => placements.length || didNotFinish?.length));
+  return Boolean(division?.provisionalSwissStandings ||
+    division?.finalStandings?.some(({ placements, didNotFinish }) => placements.length || didNotFinish?.length));
 }
 
 export type PlayerRecord = { wins: number; losses: number; ties: number };

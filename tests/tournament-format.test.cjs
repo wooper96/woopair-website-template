@@ -34,3 +34,12 @@ test("shared Cup headers show the cut only for the eligible age group", async ()
   assert.equal(tournamentFormat(cup, { swissRounds: 4 }, { MA: topCut }),
     "TCG Cup · 4 shared Swiss rounds · Masters 6 total rounds, Top 4 (2 rounds)");
 });
+
+test("VGC Premier headers show planned totals for Cups and Challenges", async () => {
+  const { tournamentFormat } = await view;
+  const premier = { gameType: "VGC", eventType: "PREMIER", structure: "SWISS_PLUS_FINALS" };
+  assert.equal(tournamentFormat(premier, { swissRounds: 3, topCut: null }), "Pokémon VGC · 3 total rounds");
+  assert.equal(tournamentFormat(premier, { swissRounds: 4, topCut }),
+    "Pokémon VGC · 6 total rounds (4 Swiss + 2 Top Cut) · Top 4");
+  assert.equal(tournamentFormat(premier, { swissRounds: 4 }), "Pokémon VGC · 4 Swiss rounds");
+});

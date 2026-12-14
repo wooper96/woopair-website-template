@@ -134,5 +134,12 @@
   .standings-table th.standings-place { @apply w-20; }
   .standings-table td.standings-place { @apply font-semibold tabular-nums; }
   .standings-table .standings-record { @apply w-28 whitespace-nowrap text-right; }
+  .standings-table .standings-percentage { @apply w-24 text-right tabular-nums; }
+  .standings-table td.standings-percentage { @apply whitespace-nowrap; }
+  @media (max-width: 480px) {
+    .standings-with-tiebreaks th, .standings-with-tiebreaks td { @apply px-1; }
+    .standings-with-tiebreaks th.standings-place { @apply w-auto; }
+    .standings-with-tiebreaks .standings-record, .standings-with-tiebreaks .standings-percentage { @apply w-auto text-xs; }
+  }
   .view-footer { @apply mt-5 flex justify-end; }
 }

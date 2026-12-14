@@ -64,6 +64,43 @@ function isPlacement(value) {
   return object(value) && text(value.playerId) && positiveInteger(value.place);
 }
 
+function isProvisionalSwiss(value, division) {
+  if (!object(value) || !positiveInteger(value.roundNumber) || value.roundNumber !== division.schedule?.swissRounds ||
+      !Array.isArray(value.groups)) return false;
+  const members = new Set(division.playerIds);
+  const players = new Set();
+  const groups = new Set();
+  return value.groups.every((group) => {
+    if (!object(group) || !ages.has(group.ageGroup) || groups.has(group.ageGroup) ||
+        !Array.isArray(group.placements) || !group.placements.length) return false;
+    groups.add(group.ageGroup);
+    return group.placements.every((placement, index) => {
+      if (!object(placement) || !text(placement.playerId) || (placement.place !== null && placement.place !== index + 1) ||
+          !members.has(placement.playerId) || players.has(placement.playerId)) return false;
+      players.add(placement.playerId);
+      return true;
+    });
+  });
+}
+
+function isPercentage(value) {
+  return typeof value === "number" && value >= 0 && value <= 100;
+}
+
+function isFinalTiebreaks(rows, groups) {
+  if (!Array.isArray(rows) || !rows.length || !groups) return false;
+  const ranked = new Set(groups.flatMap(({ placements }) => placements.map(({ playerId }) => playerId)));
+  const players = new Set();
+  return rows.every((row) => {
+    if (!object(row) || !ranked.has(row.playerId) || players.has(row.playerId)) return false;
+    const { opponentsWinPercentage, opponentsOpponentsWinPercentage } = row;
+    players.add(row.playerId);
+    return (opponentsWinPercentage !== undefined || opponentsOpponentsWinPercentage !== undefined) &&
+      (opponentsWinPercentage === undefined || isPercentage(opponentsWinPercentage)) &&
+      (opponentsOpponentsWinPercentage === undefined || isPercentage(opponentsOpponentsWinPercentage));
+  });
+}
+
 export function combinedSwissPlacements(division, players) {
   const { combinedSwissStandings, finalStandings, playerIds } = division;
   if (!Array.isArray(combinedSwissStandings) || !combinedSwissStandings.length || !playerIds || !finalStandings) return;
@@ -104,7 +141,12 @@ function isDivision(value) {
 export function isEvent(value) {
   return object(value) && value.schemaVersion === 1 &&
     Array.isArray(value.roster) && value.roster.every(isPlayer) &&
-    Array.isArray(value.divisions) && value.divisions.every(isDivision) && isSummary(value);
+    Array.isArray(value.divisions) && value.divisions.every((division) => isDivision(division) &&
+      (division.provisionalSwissStandings === undefined ||
+        (value.phase === "LIVE" && isProvisionalSwiss(division.provisionalSwissStandings, division))) &&
+      (division.finalTiebreaks === undefined ||
+        (value.phase === "COMPLETED" && isFinalTiebreaks(division.finalTiebreaks, division.finalStandings)))) &&
+    isSummary(value);
 }
 
 export function isTournamentIndex(value) {
