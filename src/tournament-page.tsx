@@ -310,26 +310,30 @@ function StandingsPlayer({ player }: { player: Player | undefined }) {
 }
 
 type TiebreakRow = NonNullable<Division["finalTiebreaks"]>[number];
+const tiebreakColumns = [
+  { key: "opponentsWinPercentage", label: "Opponents’ win percentage", heading: "Opp. win %" },
+  { key: "opponentsOpponentsWinPercentage", label: "Opponents’ opponents’ win percentage", heading: "Opp. opp. win %" },
+] as const;
+type TiebreakColumn = (typeof tiebreakColumns)[number];
 
 function displayPercentage(value: number | undefined) {
   return value === undefined ? "—" : `${value.toFixed(2)}%`;
 }
 
-function RankedStandingsTable({ title, hideCaption, placements, players, getRecord, tiebreaks }: {
+function RankedStandingsTable({ title, hideCaption, placements, players, getRecord, tiebreaks, columns = [] }: {
   title: string; hideCaption?: boolean; placements: { playerId: string; place: number | null }[]; players: Map<string, Player>;
   getRecord?: (playerId: string) => PlayerRecord | undefined;
   tiebreaks?: Map<string, TiebreakRow>;
+  columns?: TiebreakColumn[];
 }) {
-  return <table className={tiebreaks ? "standings-table standings-with-tiebreaks" : "standings-table"}>
+  return <table className={columns.length ? "standings-table standings-with-tiebreaks" : "standings-table"}>
     <caption className={hideCaption ? "sr-only" : undefined}>{title}</caption>
     <thead><tr>
       <th className="standings-place" scope="col">Place</th>
       <th scope="col">Player</th>
       <th className="standings-record" scope="col" aria-label="Wins, losses, ties and match points">W–L–T (Pts)</th>
-      {tiebreaks && <>
-        <th className="standings-percentage" scope="col" aria-label="Opponents’ win percentage">Opp. win %</th>
-        <th className="standings-percentage" scope="col" aria-label="Opponents’ opponents’ win percentage">Opp. opp. win %</th>
-      </>}
+      {columns.map(({ key, label, heading }) =>
+        <th key={key} className="standings-percentage" scope="col" aria-label={label}>{heading}</th>)}
     </tr></thead>
     <tbody>
       {placements.map(({ place, playerId }) => {
@@ -339,10 +343,7 @@ function RankedStandingsTable({ title, hideCaption, placements, players, getReco
           <td className="standings-place">{place ?? "—"}</td>
           <td><StandingsPlayer player={player} /></td>
           <td className="standings-record"><MatchRecord record={player && getRecord?.(playerId)} /></td>
-          {tiebreaks && <>
-            <td className="standings-percentage">{displayPercentage(metrics?.opponentsWinPercentage)}</td>
-            <td className="standings-percentage">{displayPercentage(metrics?.opponentsOpponentsWinPercentage)}</td>
-          </>}
+          {columns.map(({ key }) => <td key={key} className="standings-percentage">{displayPercentage(metrics?.[key])}</td>)}
         </tr>;
       })}
     </tbody>
@@ -386,7 +387,8 @@ function StandingsView({ division, players, rounds }: {
     .map(({ placements }, index) => {
       const firstAge = players.get(placements[0].playerId)?.ageGroup;
       const age = firstAge && placements.every(({ playerId }) => players.get(playerId)?.ageGroup === firstAge) ? firstAge : undefined;
-      return { placements, index, age };
+      const columns = tiebreakColumns.filter(({ key }) => placements.some(({ playerId }) => tiebreaks.get(playerId)?.[key] !== undefined));
+      return { placements, index, age, columns };
     }).sort((first, second) => (first.age ? ageOrder[first.age] : 3) - (second.age ? ageOrder[second.age] : 3));
   const didNotFinish = division.finalStandings?.flatMap((group) => group.didNotFinish ?? []) ?? [];
 
@@ -396,14 +398,13 @@ function StandingsView({ division, players, rounds }: {
 
   return <section className="view-section">
     <h2 className="view-title">Final standings</h2>
-    {groups.some(({ placements }) => placements.some(({ playerId }) => {
-      const row = tiebreaks.get(playerId);
-      return row?.opponentsWinPercentage === undefined || row.opponentsOpponentsWinPercentage === undefined;
-    })) && <p className="muted small">A dash means no verified TOM percentage is available.</p>}
-    {groups.map(({ placements, age, index }) => <RankedStandingsTable key={index}
+    {groups.some(({ placements, columns }) => columns.some(({ key }) => placements.some(({ playerId }) =>
+      tiebreaks.get(playerId)?.[key] === undefined))) && <p className="muted small">A dash means no verified TOM percentage is available.</p>}
+    {groups.map(({ placements, age, index, columns }) => <RankedStandingsTable key={index}
       title={age ? rosterAgeLabels[age] : groups.length > 1 ? `Ranking group ${index + 1}` : `${division.label} final standings`}
       hideCaption={groups.length === 1 && (!age || rosterAgeLabels[age] === division.label)}
-      placements={placements.toSorted((first, second) => first.place - second.place)} players={players} getRecord={getRecord} tiebreaks={tiebreaks} />)}
+      placements={placements.toSorted((first, second) => first.place - second.place)} players={players} getRecord={getRecord}
+      tiebreaks={tiebreaks} columns={columns} />)}
     {didNotFinish.length > 0 && <table className="standings-table">
       <caption>Did not finish (DNF)</caption>
       <thead><tr>
